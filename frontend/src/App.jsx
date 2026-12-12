@@ -51,6 +51,10 @@ export default function App() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState('signin');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
 
   const [form, setForm] = useState({
     destination: 'Kyoto, Japan',
@@ -190,31 +194,42 @@ export default function App() {
     }
   }
 
-  async function handleSignIn(e) {
+  async function handleAuthSubmit(e) {
     e.preventDefault();
     if (!supabase) return;
-    const { error } = await supabase.auth.signInWithPassword({
-      email: authEmail,
-      password: authPassword,
-    });
-    if (error) {
-      setErrorMsg(error.message);
-    } else {
-      setShowAuthModal(false);
-    }
-  }
-
-  async function handleSignUp() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signUp({
-      email: authEmail,
-      password: authPassword,
-    });
-    if (error) {
-      setErrorMsg(error.message);
-    } else {
-      setStatusMsg('Check your email to confirm your account!');
-      setShowAuthModal(false);
+    setAuthLoading(true);
+    setAuthError('');
+    setAuthSuccess('');
+    try {
+      if (authMode === 'signin') {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail,
+          password: authPassword,
+        });
+        if (error) {
+          setAuthError(error.message);
+        } else {
+          setShowAuthModal(false);
+          setAuthEmail('');
+          setAuthPassword('');
+        }
+      } else {
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail,
+          password: authPassword,
+        });
+        if (error) {
+          setAuthError(error.message);
+        } else if (data?.session) {
+          setShowAuthModal(false);
+          setAuthEmail('');
+          setAuthPassword('');
+        } else {
+          setAuthSuccess('Account created! Check your email to confirm, then sign in.');
+        }
+      }
+    } finally {
+      setAuthLoading(false);
     }
   }
 
@@ -629,50 +644,99 @@ export default function App() {
       {/* Auth Modal */}
       {showAuthModal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <form
-            onSubmit={handleSignIn}
-            className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl"
-          >
-            <h3 className="text-lg font-bold text-slate-900">Sign in to VoyageAI</h3>
-            <input
-              type="email"
-              required
-              placeholder="Email"
-              value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <input
-              type="password"
-              required
-              placeholder="Password"
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-            />
-            <div className="flex gap-2">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <div className="flex border-b border-slate-200">
               <button
-                type="submit"
-                className="flex-1 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium"
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setAuthError('');
+                  setAuthSuccess('');
+                }}
+                className={`flex-1 pb-2.5 text-sm font-semibold border-b-2 transition ${
+                  authMode === 'signin'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
               >
                 Sign In
               </button>
               <button
                 type="button"
-                onClick={handleSignUp}
-                className="flex-1 py-2 rounded-lg bg-slate-100 text-slate-800 text-sm font-medium"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError('');
+                  setAuthSuccess('');
+                }}
+                className={`flex-1 pb-2.5 text-sm font-semibold border-b-2 transition ${
+                  authMode === 'signup'
+                    ? 'border-indigo-600 text-indigo-600'
+                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
               >
                 Sign Up
               </button>
             </div>
+
+            {authError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                {authError}
+              </div>
+            )}
+            {authSuccess && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+                {authSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="you@example.com"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Password (min 6 characters)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="••••••"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {authMode === 'signin' ? 'Sign In' : 'Create Account'}
+              </button>
+            </form>
+
             <button
               type="button"
-              onClick={() => setShowAuthModal(false)}
+              onClick={() => {
+                setShowAuthModal(false);
+                setAuthError('');
+                setAuthSuccess('');
+              }}
               className="w-full text-xs text-slate-500 hover:text-slate-700"
             >
               Cancel
             </button>
-          </form>
+          </div>
         </div>
       )}
     </div>
